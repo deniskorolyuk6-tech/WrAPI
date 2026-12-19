@@ -42,3 +42,22 @@ Recorded 19 Dec 2026 after VPS provisioning on `root@141.133.190.104`. WrAPI was
 - Driver version: `1.64.1`
 - `PLAYWRIGHT_DRIVER_PATH=/opt/wrapi/ms-playwright-go/1.64.1`
 - Pin file: `/etc/wrapi.env`
+
+## Stage 3 context and reset
+
+Recorded 19 Dec 2026 on VPS `root@141.133.190.104`. Installed binary commit (`INSTALLED_COMMIT`): `6b6813f864f87938edff802cb754c6b78a1f0e42`. This notes commit is after that install and does not change the installed binary.
+
+A/B on the same wrapi instance, driver `alice`, session `ab-arkady`, repeated twice:
+
+1. `POST /v1/ask` with prompt `Меня зовут Аркадий.`
+2. `POST /v1/followup` with prompt `Как меня зовут?`
+
+Both repeats: Q2 answered `Аркадий.` Context persists across follow-up on the same session.
+
+Reset method: existing API `POST /v1/reset?session=ID`. It closes the session tab and clears the conversation turns. After reset, a fresh `POST /v1/ask` of `Как меня зовут?` did not contain `Аркадий` on either repeat. No upstream code change.
+
+One-operation clean-run command (token stays in the environment, not in this file):
+
+```sh
+curl -sS -X POST "http://127.0.0.1:8787/v1/reset?session=SESSION" -H "Authorization: Bearer ${WRAPI_TOKEN}"
+```
