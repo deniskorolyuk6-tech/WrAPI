@@ -32,4 +32,13 @@ Denis then created the fork [deniskorolyuk6-tech/WrAPI](https://github.com/denis
 
 ## Chromium pin
 
-Not recorded yet. This section is updated after VPS provisioning, before any first start.
+Recorded 19 Dec 2026 after VPS provisioning on `root@141.133.190.104`. WrAPI was not installed or started.
+
+- Chromium path: `/opt/wrapi/ms-playwright/chromium-1248/chrome-linux64/chrome`
+- Exact browser version: `Google Chrome for Testing 156.0.8078.4`
+- Playwright Chromium revision: `1248`
+- `WRAPI_BROWSER=/opt/wrapi/ms-playwright/chromium-1248/chrome-linux64/chrome`
+- playwright-go driver path: `/opt/wrapi/ms-playwright-go/1.64.1`
+- Driver version: `1.64.1`
+- `PLAYWRIGHT_DRIVER_PATH=/opt/wrapi/ms-playwright-go/1.64.1`
+- Pin file: `/etc/wrapi.env`
