@@ -323,6 +323,7 @@ func (r *run) sendPrompt() error {
 	if err := r.typePrompt(); err != nil {
 		// Sites lock the composer then.
 		if err := r.refused(); err != nil {
+			r.logRefusal(err)
 			return err
 		}
 		return err
@@ -332,9 +333,12 @@ func (r *run) sendPrompt() error {
 	}
 	if !r.waitSubmitted(r.remaining() / 3) {
 		if err := r.refused(); err != nil {
+			r.logRefusal(err)
 			return err
 		}
-		return fmt.Errorf("%s: %w (no new turn appeared)", r.spec.ID, ErrNotSubmitted)
+		err := fmt.Errorf("%s: %w (no new turn appeared)", r.spec.ID, ErrNotSubmitted)
+		r.logRefusal(err)
+		return err
 	}
 	return nil
 }
@@ -459,7 +463,7 @@ func (r *run) waitSubmitted(wait time.Duration) bool {
 		if r.newTurn() {
 			return true
 		}
-		if r.visible(r.spec.LimitSelector) {
+		if r.visible(r.spec.LimitSelector) || r.visible(r.spec.LoggedOutSelector) {
 			return false
 		}
 		// Sites ignore sending while they still finish the previous answer.
@@ -810,6 +814,32 @@ func (r *run) evalString(js string) string {
 		return ""
 	}
 	return toString(v)
+}
+
+// logRefusal records the page that refused or dropped a prompt, so a later
+// look at the service log can tell an unsent composer from a guest wall.
+func (r *run) logRefusal(err error) {
+	url, title, text := "", "", ""
+	if r.page != nil {
+		url = r.page.URL()
+		if t, e := r.page.Title(); e == nil {
+			title = t
+		}
+		if v, e := r.page.Evaluate(`() => (document.body && document.body.innerText || "").replace(/\s+/g, " ").trim()`); e == nil {
+			text = toString(v)
+		}
+	}
+	log.Printf("%s: %v; page %s (%s); text: %s", r.spec.ID, err, url, title, clipRefusalText(text))
+}
+
+const refusalTextLimit = 500
+
+func clipRefusalText(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if runes := []rune(text); len(runes) > refusalTextLimit {
+		return string(runes[:refusalTextLimit]) + "…"
+	}
+	return text
 }
 
 // dismissConsent best-effort clicks through popups/consent dialogs that

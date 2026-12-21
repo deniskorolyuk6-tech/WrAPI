@@ -19,6 +19,13 @@ func TestLoad(t *testing.T) {
 	if err != nil || meta.GuardJS == "" || !meta.SingleTab {
 		t.Fatalf("meta-ai must be guarded and single-tab: %v", err)
 	}
+	giga, err := r.Get("gigachat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if giga.Followup.SendButton == "" || giga.LimitSelector == "" || giga.LoggedOutSelector == "" || giga.TurnCountJS == "" || giga.PaneTextJS == "" {
+		t.Fatalf("gigachat must expose send, limit, login and fallback turn signals: %+v", giga)
+	}
 	if _, err := r.Get("nope"); !errors.Is(err, ErrUnknown) {
 		t.Fatal(err)
 	}
