@@ -358,7 +358,7 @@ const defaultAddr = "127.0.0.1:8787"
 // (WRAPI_<UPPER>), and the environment wins over the file.
 var settings = []string{
 	"addr", "browser", "cache", "cache_dir", "cache_mb", "driver", "drivers_dir", "history", "history_dir",
-	"history_mb", "hl", "idle_tab", "mini_height", "mini_width", "mode", "pool", "profile", "profile_dir",
+	"history_mb", "hl", "idle_tab", "load_policy", "mini_height", "mini_width", "mode", "pool", "profile", "profile_dir",
 	"profiles_dir", "prompts_dir", "system", "timeout", "token", "workspace",
 }
 

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"wrapi/internal/driver"
@@ -89,4 +90,31 @@ func TestReleaseWithoutClaimPanics(t *testing.T) {
 		}
 	}()
 	e.Release(s)
+}
+
+// The load policy retries only a prompt the site did not submit, and only
+// on the driver it is configured for.
+func TestLoadPolicyRetriable(t *testing.T) {
+	e := newTestEngine(t)
+	e.cfg.LoadPolicyDriver = "chatgpt"
+	s, err := e.Session("s", "chatgpt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notSubmitted := fmt.Errorf("submit: %w", ErrNotSubmitted)
+	if !e.retriable(s, notSubmitted) {
+		t.Fatal("a prompt the site did not submit is retriable on the policy driver")
+	}
+	for _, err := range []error{ErrLimit, ErrBlocked, ErrLoggedOut, ErrNoAnswer} {
+		if e.retriable(s, err) {
+			t.Fatalf("%v must not be retried", err)
+		}
+	}
+	o, err := e.Session("o", "mercury")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.retriable(o, notSubmitted) {
+		t.Fatal("the policy must not touch other drivers")
+	}
 }

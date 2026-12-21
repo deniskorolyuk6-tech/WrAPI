@@ -395,3 +395,118 @@ func testChatSite(t *testing.T, mode string) {
 	a, err = ask("fake", Fresh, "after cancel", nil)
 	want(a, err, "after cancel")
 }
+
+// policyPage imitates a guest chat that loses the first message of a tab
+// (a stale wall over the composer) and keeps its conversation only in
+// sessionStorage, which survives reloads. "stuck" is never taken,
+// "loads" reports how often the page was loaded.
+const policyPage = `<!doctype html><meta charset=utf-8>
+<button id=open onclick="main.hidden=false">AI</button>
+<div id=main hidden><div id=log></div><div id=box contenteditable style="min-height:20px"></div></div>
+<script>
+const mem = JSON.parse(sessionStorage.mem || '{}');
+mem.loads = (mem.loads || 0) + 1;
+(mem.log || []).forEach(([cls, text]) => add(cls, text));
+function add(cls, text) { const d = document.createElement('div'); d.className = cls; d.dataset.id = cls + log.children.length; d.textContent = text; log.append(d); }
+function remember() { sessionStorage.mem = JSON.stringify(mem); }
+box.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  e.preventDefault();
+  const text = box.innerText.trim();
+  if (!mem.lost) { mem.lost = true; remember(); return; }
+  if (text.includes('stuck')) return;
+  box.textContent = '';
+  mem.log = mem.log || [];
+  mem.log.push(['me', text]);
+  add('me', text);
+  const reply = text === 'loads' ? 'loads=' + mem.loads : text;
+  mem.log.push(['ai', reply]);
+  add('ai', reply);
+  remember();
+});
+</script>`
+
+const policySpec = `{
+ "id": "pol", "label": "Policy",
+ "start": {"strategy": "input", "url": "URL", "open_selector": "#open", "wait_selector": "#box"},
+ "followup": {"input_selector": "#box", "input_mode": "insert", "focus_click": true},
+ "state_js": "() => { const all = [...document.querySelectorAll('#log > div')]; const at = all.findLastIndex(d => d.className === 'me'); const ai = all.slice(at + 1); return { ready: ai.length > 0, text: ai.map(a => a.innerText).join('\\n'), turn: all[at] ? all[at].dataset.id : '' }; }",
+ "extract_js": "() => { const all = [...document.querySelectorAll('#log > div')]; const at = all.findLastIndex(d => d.className === 'me'); return { answer: all.slice(at + 1).map(a => a.innerText).join('\\n'), sources: [], turns: at }; }"
+}`
+
+// TestLoadPolicy drives the load policy on a real Chromium: a prompt the
+// site did not submit is retried in the same session, and every prompt
+// starts from a clean page load. The default stays the old behaviour.
+// Set WRAPI_E2E=1 to run it.
+func TestLoadPolicy(t *testing.T) {
+	if os.Getenv("WRAPI_E2E") == "" {
+		t.Skip("WRAPI_E2E is not set")
+	}
+	for _, mode := range []string{ModeHeadless, ModeVirtual} {
+		t.Run(mode, func(t *testing.T) {
+			if mode == ModeVirtual && !VirtualAvailable() {
+				t.Skip("Xvfb is not installed")
+			}
+			testLoadPolicy(t, mode)
+		})
+	}
+}
+
+func testLoadPolicy(t *testing.T, mode string) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(policyPage))
+	}))
+	defer site.Close()
+	drivers := t.TempDir()
+	spec := strings.ReplaceAll(policySpec, "URL", site.URL+"/")
+	if err := os.WriteFile(filepath.Join(drivers, "pol.json"), []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	ask := func(e *Engine, mode, prompt string) (string, error) {
+		s, err := e.Session("s", "pol")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := e.Ask(context.Background(), s, mode, prompt, 30*time.Second, nil)
+		if err != nil {
+			return "", err
+		}
+		return a.Answer, nil
+	}
+
+	// Without the policy a lost prompt fails the request, as before.
+	old, err := Start(Config{Profile: "old", ProfileDir: filepath.Join(root, "old"), DriverDirs: []string{drivers}, WindowMode: mode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ask(old, Fresh, "hello"); !errors.Is(err, ErrNotSubmitted) {
+		t.Fatalf("without the policy: got %v, want ErrNotSubmitted", err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// The policy retries the lost prompt in the same session, from a
+	// clean page load.
+	pol, err := Start(Config{Profile: "new", ProfileDir: filepath.Join(root, "new"), DriverDirs: []string{drivers}, WindowMode: mode, LoadPolicyDriver: "pol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pol.Close()
+	answer, err := ask(pol, Fresh, "hello")
+	if err != nil || answer != "hello" {
+		t.Fatalf("the policy did not recover the lost prompt: %q, %v", answer, err)
+	}
+	// A follow-up also starts from a clean load; the conversation comes
+	// back from it and counts the reloads (tab load, retry load, follow-up load).
+	answer, err = ask(pol, Auto, "loads")
+	if err != nil || answer != "loads=3" {
+		t.Fatalf("follow-up after a clean load: %q, %v; want loads=3", answer, err)
+	}
+	// A prompt the site never takes still fails, after the retries.
+	if _, err := ask(pol, Fresh, "stuck"); !errors.Is(err, ErrNotSubmitted) {
+		t.Fatalf("a site that never takes the prompt: got %v, want ErrNotSubmitted", err)
+	}
+}
