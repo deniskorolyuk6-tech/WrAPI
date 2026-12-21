@@ -10,10 +10,15 @@
   "followup": {
     "input_selector": "#chat-input-textarea",
     "input_mode": "insert",
-    "focus_click": true
+    "focus_click": true,
+    "send_button": "form:has(#chat-input-textarea) button[aria-label=\"Отправить\"]:not([disabled]), form:has(#chat-input-textarea) button[aria-label=\"Send\"]:not([disabled]), form:has(#chat-input-textarea) button[type=\"submit\"]:not([disabled])"
   },
+  "logged_out_selector": ":text(\"Время вашей сессии истекло\"), :text(\"авторизируйтесь заново\"), :text(\"Your session has expired\")",
+  "limit_selector": ":text(\"недоступен для неавторизованных пользователей\"), :text(\"unavailable to signed-out users\"), :text(\"Чат временно заблокирован\"), :text(\"Chat is temporarily blocked\")",
   "consent_js": "() => { const names = [\"reject all\", \"reject non-essential\", \"only necessary\", \"use necessary cookies only\", \"allow essential cookies\", \"decline all\", \"reject optional\", \"reject\", \"alle ablehnen\", \"nur notwendige\", \"got it\"]; for (const b of document.querySelectorAll('button')) { const n = (b.innerText || '').trim().toLowerCase(); if (names.includes(n) && b.getClientRects().length) { b.click(); return n; } } return null; }",
   "state_js": "() => chat({\"user\": \"[class*=\\\"MessageItem-styled__UserBubble\\\"]\", \"ai\": \"[class*=\\\"MessageItem-styled__AssistantContent\\\"] [class*=\\\"MarkdownRoot-styled\\\"]\", \"sources\": \"[class*=\\\"MessageItem-styled__AssistantContent\\\"] a[href^=\\\"http\\\"]\"})",
+  "turn_count_js": "() => { const n = document.querySelectorAll('[class*=\"MessageItem-styled__UserBubble\"]').length; if (n) return n; return /\\/sessions\\//.test(location.pathname) ? 1 : 0; }",
+  "pane_text_js": "() => { const pane = document.querySelector('#chat-scroll-container'); if (!pane) return ''; const users = pane.querySelectorAll('[class*=\"MessageItem-styled__UserBubble\"]'); if (users.length) return [...users].map(u => (u.innerText || '').trim()).filter(Boolean).join('\\n'); return /\\/sessions\\//.test(location.pathname) ? (pane.innerText || '') : ''; }",
   "extract_js": "() => chat({\"user\": \"[class*=\\\"MessageItem-styled__UserBubble\\\"]\", \"ai\": \"[class*=\\\"MessageItem-styled__AssistantContent\\\"] [class*=\\\"MarkdownRoot-styled\\\"]\", \"sources\": \"[class*=\\\"MessageItem-styled__AssistantContent\\\"] a[href^=\\\"http\\\"]\"})",
   "cleanup": {}
 }

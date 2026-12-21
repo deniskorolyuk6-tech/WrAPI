@@ -26,3 +26,14 @@ func TestChatFull(t *testing.T) {
 		t.Error("full_re of the site")
 	}
 }
+
+func TestClipRefusalText(t *testing.T) {
+	if got := clipRefusalText("  giga.chat   still   on the composer  "); got != "giga.chat still on the composer" {
+		t.Fatalf("collapsed: %q", got)
+	}
+	long := strings.Repeat("я", refusalTextLimit+8)
+	got := clipRefusalText(long)
+	if !strings.HasSuffix(got, "…") || len([]rune(got)) != refusalTextLimit+1 {
+		t.Fatalf("clipped length %d: %q", len([]rune(got)), got)
+	}
+}

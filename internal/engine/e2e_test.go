@@ -42,11 +42,13 @@ box.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey) return;
   e.preventDefault();
   if (window.drop && box.innerText.includes('late')) return;
-  const text = box.innerText.trim(); box.textContent = '';
+  const text = box.innerText.trim();
+  if (text.includes('stuck')) return;
+  box.textContent = '';
   fetch('/sent', { method: 'POST', body: JSON.stringify({ chat: window.chat, text }) });
   add('me', '');
   if (text.includes('gate')) { login.style.display = 'block'; return; }
-  if (text.includes('quota')) { limit.style.display = 'block'; return; }
+  if (text.includes('quota')) { limit.style.display = 'block'; limit.textContent = text.includes('gigaquota') ? 'Из-за большой нагрузки ГигаЧат сейчас недоступен для неавторизованных пользователей' : 'no more messages today'; return; }
   if (text.includes('botwall')) { log.style.display = 'none'; bot.style.display = 'block'; return; }
   if (text.includes('grow')) { const d = add('ai', ''); window.busy = true; let n = 0; const t = setInterval(() => { d.textContent += 'word' + n + ' '; if (++n === 12) { clearInterval(t); window.busy = false; } }, 300); return; }
   if (text.includes('aimode')) { const c = document.createElement('div'); c.dataset.subtree = 'aimfl'; c.innerHTML = '<div><div><svg width=9 height=9></svg></div><div>You\u2019ve hit your AI Mode limit</div></div><div>Come back at <bdi>22:20 CET</bdi> to continue</div>'; document.body.append(c); return; }
@@ -135,6 +137,22 @@ func testChatSite(t *testing.T, mode string) {
 	limited, _ := json.Marshal(google.Limit)
 	glimit := strings.Replace(strings.Replace(guest, `"#limit"`, string(limited), 1), `"guest"`, `"glimit"`, 1)
 	if err := os.WriteFile(filepath.Join(drivers, "glimit.json"), []byte(glimit), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var giga struct {
+		Limit string `json:"limit_selector"`
+	}
+	if raw, err := fs.ReadFile(shipped.FS, "gigachat.json"); err != nil || json.Unmarshal(raw, &giga) != nil || giga.Limit == "" {
+		t.Fatalf("gigachat limit selector: %v", err)
+	}
+	gigaLimited, _ := json.Marshal(giga.Limit)
+	gigalimit := strings.Replace(strings.Replace(guest, `"#limit"`, string(gigaLimited), 1), `"guest"`, `"gigalimit"`, 1)
+	if err := os.WriteFile(filepath.Join(drivers, "gigalimit.json"), []byte(gigalimit), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fallback := strings.Replace(guest, `"guest"`, `"fallback"`, 1)
+	fallback = strings.Replace(fallback, `"state_js": "() => chat({user: '.me', ai: '.ai', skip: '.no', sources: '.ai a'})"`, `"state_js": "() => { const all = [...document.querySelectorAll('#log > div')]; const at = all.findLastIndex(d => d.className === 'me'); const ai = all.slice(at + 1); return { ready: ai.length > 0, text: ai.map(a => a.innerText).join('\\n'), turn: '' }; }", "turn_count_js": "() => document.querySelectorAll('.me').length", "pane_text_js": "() => (document.querySelector('#log') || {}).innerText || ''"`, 1)
+	if err := os.WriteFile(filepath.Join(drivers, "fallback.json"), []byte(fallback), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
@@ -283,6 +301,14 @@ func testChatSite(t *testing.T, mode string) {
 	}
 	if _, err := ask("glimit", Fresh, "aimode", nil); !errors.Is(err, ErrLimit) || !strings.Contains(err.Error(), "Come back at 22:20 CET") {
 		t.Fatalf("AI Mode limit: %v", err)
+	}
+	if _, err := ask("gigalimit", Fresh, "gigaquota", nil); !errors.Is(err, ErrLimit) || !strings.Contains(err.Error(), "недоступен для неавторизованных пользователей") {
+		t.Fatalf("GigaChat guest limit: %v", err)
+	}
+	a, err = ask("fallback", Fresh, "fallback turn", nil)
+	want(a, err, "fallback turn")
+	if _, err := ask("guest", Fresh, "stuck", nil); !errors.Is(err, ErrNotSubmitted) || !strings.Contains(err.Error(), "no new turn appeared") {
+		t.Fatalf("unsent prompt: %v", err)
 	}
 	// A notice of the site is not an answer.
 	if _, err := ask("guest", Fresh, "botwall", nil); !errors.Is(err, ErrBlocked) {
