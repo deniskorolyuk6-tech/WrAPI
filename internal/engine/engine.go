@@ -112,6 +112,12 @@ type Config struct {
 	CacheDir      string        // HTTP cache location (empty: inside the profile)
 	CacheMB       int           // HTTP cache size limit (0: Chromium default)
 	IdleTab       time.Duration // close unused conversation tabs after this time (0: never)
+	// LoadPolicyDriver enables the load policy for one driver id (e.g.
+	// gigachat; empty: off, the default and the old behaviour): every
+	// prompt starts from a freshly reloaded page, and a prompt the site
+	// did not submit is retried in the same session instead of failing
+	// the request.
+	LoadPolicyDriver string
 }
 
 // Engine owns the browser process, the driver registry and the session
@@ -194,6 +200,11 @@ func Start(cfg Config) (*Engine, error) {
 	registry, err := driver.Load(cfg.DefaultDriver, cfg.DriverDirs...)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.LoadPolicyDriver != "" {
+		if _, err := registry.Get(cfg.LoadPolicyDriver); err != nil {
+			return nil, fmt.Errorf("load policy: %w", err)
+		}
 	}
 	run := &pw.RunOptions{
 		Browsers: []string{"chromium"},

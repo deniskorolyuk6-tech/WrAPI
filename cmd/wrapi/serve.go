@@ -88,6 +88,7 @@ func serveCmd(x *cli) error {
 	system := fs.String("system", envStr("WRAPI_SYSTEM", prompts.Auto), "system prompt of new conversations: auto, none or prompt `names` (see wrapi prompt list)")
 	keep := fs.String("history", envStr("WRAPI_HISTORY", "on"), "keep every exchange on disk (see wrapi history): on|off")
 	answerCache := fs.Duration("cache", envDur("WRAPI_CACHE", 0), "reuse answers to identical one-shot queries for this `long` (0: never; not the HTTP cache)")
+	loadPolicy := fs.String("load-policy", envStr("WRAPI_LOAD_POLICY", ""), "load policy for this driver `id` (e.g. gigachat): a clean page load before every prompt, and a prompt the site did not submit is retried in the same session (default: off)")
 	if err := x.parse(); err != nil {
 		return err
 	}
@@ -146,6 +147,7 @@ func serveCmd(x *cli) error {
 		MiniWidth: *miniW, MiniHeight: *miniH, HL: *hl,
 		DriverDirs: []string{filepath.Join(configDir(), "drivers"), *driversDir}, DefaultDriver: *defaultDriver,
 		Browser: *browser, CacheDir: *cacheDir, CacheMB: *cacheMB, IdleTab: *idleTab,
+		LoadPolicyDriver: *loadPolicy,
 	})
 	if err != nil {
 		return fmt.Errorf("engine start: %w", err)

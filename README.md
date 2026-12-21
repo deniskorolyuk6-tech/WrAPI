@@ -723,13 +723,20 @@ wrapi profile rename|rm|path|current …
 
 Further keys: `browser`, `cache` (answer cache, see [History](#history)),
 `cache_dir`, `drivers_dir`, `history` (`on`/`off`), `history_dir`,
-`history_mb`, `hl`, `mini_width`, `mini_height`, `pool`, `profile_dir` (older spelling of `profile`), `profiles_dir`,
+`history_mb`, `hl`, `load_policy`, `mini_width`, `mini_height`, `pool`, `profile_dir` (older spelling of `profile`), `profiles_dir`,
 `prompts_dir`, `system` (see [Prompts](#prompts)), `token`. `profile` pins a profile regardless of `wrapi profile use`. Each key is also an environment variable (`WRAPI_ADDR`, …); flags win
 over the environment, the environment over the file.
 
 `browser` is a Chromium executable to use instead of the one Playwright
 downloads. A profile that a newer Chromium has used may not open in an older
 one.
+
+`load_policy` runs the load policy for one driver: set it to the driver id
+(e.g. `gigachat`, `WRAPI_LOAD_POLICY`, `--load-policy`). Every prompt then
+starts from a freshly reloaded page, and a prompt the site did not submit
+is retried in the same session (twice) instead of failing the request. Off
+by default: the driver spec's own reload behaviour applies and a submit
+failure fails the request as before.
 
 ## HTTP API
 

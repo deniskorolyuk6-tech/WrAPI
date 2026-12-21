@@ -62,17 +62,32 @@ func (e *Engine) use(ctx context.Context, s *Session, fn func(p *run) error) err
 	return fn(&run{e: e, s: s, ctx: ctx, page: s.tab.page, spec: s.spec})
 }
 
+// policyRetries is how many times the load policy retries a prompt the
+// site did not submit, in the same session.
+const policyRetries = 2
+
 // Ask sends a prompt in the session and reads the answer. onDelta, when
 // non-nil, receives text as it streams in.
 func (e *Engine) Ask(ctx context.Context, s *Session, mode, prompt string, timeout time.Duration, onDelta func(string)) (*Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var a *Answer
-	err := e.use(ctx, s, func(r *run) (err error) {
-		r.prompt, r.onDelta = prompt, onDelta
-		a, err = r.ask(mode)
-		return err
-	})
+	var err error
+	for attempt := 0; ; attempt++ {
+		err = e.use(ctx, s, func(r *run) (err error) {
+			r.prompt, r.onDelta = prompt, onDelta
+			a, err = r.ask(mode)
+			return err
+		})
+		// The load policy gives a prompt the site did not take another
+		// chance, in the same session: every attempt starts from a clean
+		// page load. A failed attempt has streamed nothing (the prompt
+		// never went out), so nothing was delivered twice.
+		if err == nil || ctx.Err() != nil || attempt >= policyRetries || !e.retriable(s, err) {
+			break
+		}
+		log.Printf("session %s: %v; the load policy retries the prompt (%d/%d)", s.ID, err, attempt+1, policyRetries)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +95,13 @@ func (e *Engine) Ask(ctx context.Context, s *Session, mode, prompt string, timeo
 		e.saveSessions()
 	}
 	return a, nil
+}
+
+// retriable reports whether the load policy retries this failure in the
+// same session: only a prompt that never went out, and only on the
+// driver it is configured for.
+func (e *Engine) retriable(s *Session, err error) bool {
+	return s.Driver == e.cfg.LoadPolicyDriver && errors.Is(err, ErrNotSubmitted)
 }
 
 // OpenLogin shows the driver's login page in the browser and reports
@@ -200,7 +222,9 @@ func (r *run) ask(mode string) (*Answer, error) {
 		}
 	} else {
 		if mode == Fresh {
-			if err := r.openChat(r.spec.Start.Reload); err != nil {
+			// Load policy: a fresh prompt never sees the state a previous
+			// one left on the page, even on sites that reuse the chat.
+			if err := r.openChat(r.spec.Start.Reload || r.loadReset()); err != nil {
 				return nil, err
 			}
 		}
@@ -212,6 +236,12 @@ func (r *run) ask(mode string) (*Answer, error) {
 		return nil, err
 	}
 	return r.finish(mode)
+}
+
+// loadReset reports whether the load policy applies to this run: the
+// page starts from a clean load before every prompt.
+func (r *run) loadReset() bool {
+	return r.e.cfg.LoadPolicyDriver == r.spec.ID
 }
 
 // openWithPrompt starts a conversation on a site that takes the prompt in
@@ -267,8 +297,17 @@ func (r *run) openChat(reload bool) error {
 
 // resume makes sure the session's conversation is on screen.
 func (r *run) resume() error {
-	if r.spec.Start.Strategy == "input" && !r.spec.Start.Reload {
+	reset := r.spec.Start.Strategy == "input" && r.loadReset()
+	if r.spec.Start.Strategy == "input" && !r.spec.Start.Reload && !reset {
 		return r.openChat(false)
+	}
+	if reset {
+		// Load policy: the prompt starts from a clean page load; the
+		// conversation has to come back from it (Auto starts over with a
+		// fresh one when the site does not keep it).
+		if err := r.openChat(true); err != nil {
+			return err
+		}
 	}
 	r.s.mu.Lock()
 	last := r.s.url
@@ -284,7 +323,7 @@ func (r *run) resume() error {
 	if err := r.waitVisible(r.spec.Followup.InputSelector, 10*time.Second); err != nil {
 		return fmt.Errorf("no conversation to continue (run a fresh ask first): %w", err)
 	}
-	if restored && r.spec.Start.Strategy == "input" {
+	if (restored || reset) && r.spec.Start.Strategy == "input" {
 		// Guest chats often live in their tab only: make sure this is the
 		// conversation and not an empty one.
 		for deadline := time.Now().Add(min(10*time.Second, r.remaining()/3)); r.state().turn == ""; r.sleep(pollEvery) {
