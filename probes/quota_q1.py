@@ -4,7 +4,9 @@
 Schedule: each hour at XX:10 plus or minus 3 minutes at random.
 One ask, prompt «Привет!», to profile A (127.0.0.1:8788) and
 profile B (127.0.0.1:8789). One journal line per ask:
-timestamp, profile, http, error_code, text length.
+run-id, timestamp, profile, http, error_code, text length.
+Each line is appended to /var/log/quota-q1/probe.log and duplicated
+to stdout. The run-id is created once at process start.
 
 CACHE-T1 wants yandexgpt-lite once an hour with one verbatim prompt,
 and once every 4 hours a variant (ё vs е, or a word reorder), then
@@ -26,12 +28,16 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime, timedelta
 
 PROMPT = "Привет!"
 DRIVER = "gigachat"
 TIMEOUT_S = 90  # wrapi serve default WRAPI_TIMEOUT; JSON must be an int
 ASK_PATH = "/v1/ask"
+JOURNAL_PATH = "/var/log/quota-q1/probe.log"
+# Created once when the process starts; every journal line carries it.
+RUN_ID = uuid.uuid4().hex
 
 PROFILE_A = {
     "id": "A",
@@ -54,8 +60,15 @@ CACHE_T1_MISSING = (
 
 
 def journal(line: str) -> None:
-    sys.stdout.write(line + "\n")
+    text = f"{RUN_ID}\t{line}"
+    sys.stdout.write(text + "\n")
     sys.stdout.flush()
+    try:
+        with open(JOURNAL_PATH, "a", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+    except OSError as exc:
+        sys.stderr.write(f"quota_q1.py journal file: {exc}\n")
+        sys.stderr.flush()
 
 
 def now_stamp() -> str:
