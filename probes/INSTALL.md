@@ -39,6 +39,10 @@ chown root:wrapi-probe /etc/wrapi-web-giga-probe.env
 chmod 0640 /etc/wrapi-web-giga-probe.env
 unset PROBE_HEX
 
+# journal directory and logrotate drop-in
+install -d -m 0750 /var/log/quota-q1
+install -m 0644 probes/quota-q1.logrotate /etc/logrotate.d/quota-q1
+
 systemctl daemon-reload
 systemctl enable wrapi-web-giga-probe.service
 ```
@@ -46,15 +50,18 @@ systemctl enable wrapi-web-giga-probe.service
 The probe script `probes/quota_q1.py` does not start with the unit.
 After GO probe, run it separately with `QUOTA_Q1_ALLOW=1`. It reads
 `WRAPI_TOKEN` for combat `:8788` from `/etc/wrapi-web-giga.env` and for
-probe `:8789` from `/etc/wrapi-web-giga-probe.env`.
+probe `:8789` from `/etc/wrapi-web-giga-probe.env`. Journal lines go to
+`/var/log/quota-q1/probe.log` and stdout. logrotate keeps 7 daily files.
 
 ## ОТКАТ
 
 ```sh
 systemctl disable --now wrapi-web-giga-probe.service
 rm -f /etc/systemd/system/wrapi-web-giga-probe.service
+rm -f /etc/logrotate.d/quota-q1
 systemctl daemon-reload
 rm -rf /var/lib/wrapi-web-giga-probe
 # Cookies of the probe profile live under the data directory and die with
 # that directory. That is intended: a later probe starts with clean cookies.
+# Old /var/log/quota-q1/probe.log is left in place on rollback.
 ```

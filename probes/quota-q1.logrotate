@@ -1,0 +1,7 @@
+/var/log/quota-q1/probe.log {
+    daily
+    rotate 7
+    missingok
+    notifempty
+    copytruncate
+}
