@@ -1,0 +1,33 @@
+[Unit]
+Description=WRAPI gigachat probe (localhost, clean cookies)
+# Second wrapi process: measurement only. Does not replace wrapi-web-giga.
+# Listen address is WRAPI_ADDR (cmd/wrapi/serve.go, cmd/wrapi/main.go).
+# There is no WRAPI_HOST / PORT pair in the sources.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=wrapi-probe
+Group=wrapi-probe
+WorkingDirectory=/var/lib/wrapi-web-giga-probe
+# Token only. Do not put the token value in this unit or in git.
+EnvironmentFile=/etc/wrapi-web-giga-probe.env
+Environment=WRAPI_ADDR=127.0.0.1:8789
+Environment=WRAPI_DRIVER=gigachat
+Environment=WRAPI_MODE=virtual
+Environment=WRAPI_HL=ru
+Environment=WRAPI_HISTORY=off
+Environment=WRAPI_PROFILES_DIR=/var/lib/wrapi-web-giga-probe/profiles
+Environment=WRAPI_BROWSER=/opt/wrapi/ms-playwright/chromium-1248/chrome-linux64/chrome
+Environment=PLAYWRIGHT_DRIVER_PATH=/opt/wrapi/ms-playwright-go/1.64.1
+# Empty WRAPI_TOKEN disables the Bearer check (internal/server/server.go).
+ExecStartPre=/bin/sh -c 'test -n "$WRAPI_TOKEN"'
+ExecStart=/usr/local/bin/wrapi-web-giga serve
+KillMode=mixed
+TimeoutStopSec=40
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
